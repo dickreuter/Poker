@@ -204,11 +204,12 @@ screenshots to it. Recognition depends on the table layout and may fail when car
 are obscured, animated, or use a different theme.
 
 ClubGG support currently reads hole cards, community cards, pot, and stack where
-recognition succeeds. Player count, call amount, and equity remain unavailable for
-ClubGG. For supported GGPoker layouts, equity is an estimate against random opponents,
-not a guaranteed outcome. Automatic actions are not implemented in the new assistant;
-it never clicks or places bets. The existing bot remains available separately.
-Check your poker site's rules before using any third-party tool.
+recognition succeeds. It can show the board even when hole cards are hidden or unclear.
+ClubGG player count and call amount are not detected; choose an assumed player count
+to calculate equity. Equity is an estimate against random opponents, not a guaranteed
+outcome. Automatic actions are not implemented in the new assistant; it never clicks
+or places bets. The existing bot remains available separately. Check your poker site's
+rules before using any third-party tool.
 
 
 Packages and modules:

@@ -52,12 +52,13 @@ def gg_windows():
 
 class TableScanner(QtCore.QThread):
     status_changed = QtCore.pyqtSignal(str)
-    table_changed = QtCore.pyqtSignal(object, object)
+    table_changed = QtCore.pyqtSignal(object, object, object)
 
     def __init__(self):
         super().__init__()
         self.window_handle = None
         self.demo = False
+        self.assumed_players = None
 
     def run(self):
         try:
@@ -69,6 +70,7 @@ class TableScanner(QtCore.QThread):
                 try:
                     demo = self.demo
                     selected_handle = self.window_handle
+                    assumed_players = self.assumed_players
                     if demo:
                         with Image.open(EXAMPLE) as example:
                             image = example.copy()
@@ -101,30 +103,38 @@ class TableScanner(QtCore.QThread):
                         )
                     reader = readers[source]
                     table = reader.read(image)
-                    if demo != self.demo or selected_handle != self.window_handle:
+                    if (demo != self.demo or selected_handle != self.window_handle
+                            or assumed_players != self.assumed_players):
                         continue
-                    hand = (table.hole_cards, table.board, table.players)
-                    if table.players is not None and table.players >= 2 and hand != cached_hand:
+                    players = assumed_players if assumed_players is not None else table.players
+                    hand = (table.hole_cards, table.board, players)
+                    if (len(table.hole_cards) == 2 and table.board is not None
+                            and players is not None and 2 <= players <= 6
+                            and hand != cached_hand):
                         equity = estimate_equity(
-                            table.hole_cards, table.board, table.players, simulations=1000
+                            table.hole_cards, table.board, players, simulations=1000
                         )
                         cached_hand = hand
-                    elif table.players is None or table.players < 2:
+                    elif (len(table.hole_cards) != 2 or table.board is None
+                          or players is None or not 2 <= players <= 6):
                         equity = None
                         cached_hand = None
-                    self.table_changed.emit(table, equity)
-                    self.status_changed.emit(
+                    if (demo != self.demo or selected_handle != self.window_handle
+                            or assumed_players != self.assumed_players):
+                        continue
+                    self.table_changed.emit(table, equity, assumed_players)
+                    self.status_changed.emit("; ".join(table.warnings) if table.warnings else (
                         "Example screenshot" if demo else f"{source} connected (read only)"
-                    )
+                    ))
                 except TableNotReady as exc:
                     cached_hand = None
                     equity = None
-                    self.table_changed.emit(None, None)
+                    self.table_changed.emit(None, None, self.assumed_players)
                     self.status_changed.emit(str(exc))
-                self.msleep(400)
+                self.msleep(100)
         except Exception as exc:  # Keep failures visible rather than leaving a stale table on screen.
             log.exception("Table scanner stopped")
-            self.table_changed.emit(None, None)
+            self.table_changed.emit(None, None, self.assumed_players)
             self.status_changed.emit(f"Scanner stopped: {exc}")
 
 
@@ -170,6 +180,19 @@ class PokerWindow(QtWidgets.QMainWindow):
         self.demo.toggled.connect(self.toggle_demo)
         row.addWidget(self.demo)
         layout.addLayout(row)
+
+        player_row = QtWidgets.QHBoxLayout()
+        player_label = QtWidgets.QLabel("EQUITY PLAYERS")
+        player_label.setObjectName("eyebrow")
+        player_row.addWidget(player_label)
+        self.player_choice = QtWidgets.QComboBox()
+        self.player_choice.addItem("Automatic / not set", None)
+        for count in range(2, 7):
+            self.player_choice.addItem(f"{count} players (assumed)", count)
+        self.player_choice.currentIndexChanged.connect(self.select_players)
+        player_row.addWidget(self.player_choice)
+        player_row.addStretch()
+        layout.addLayout(player_row)
 
         panel = QtWidgets.QFrame()
         panel.setObjectName("panel")
@@ -269,14 +292,18 @@ class PokerWindow(QtWidgets.QMainWindow):
         self.scanner.demo = enabled
         self.demo.setText("Stop example" if enabled else "Try example")
 
+    def select_players(self):
+        self.scanner.assumed_players = self.player_choice.currentData()
+        self.equity.setText("--")
+
     def show_status(self, message):
         self.status.setText(message)
         color = "#76ddba" if "connected" in message else "#e5bd70"
         self.status.setStyleSheet(f"color: {color};")
 
-    def show_table(self, table, equity):
+    def show_table(self, table, equity, calculated_for=None):
         hole = table.hole_cards if table else ()
-        board = table.board if table else ()
+        board = table.board if table and table.board is not None else ()
         suits = {"C": "\u2663", "D": "\u2666", "H": "\u2665", "S": "\u2660"}
         for labels, cards in ((self.hole_cards, hole), (self.board_cards, board)):
             for index, label in enumerate(labels):
@@ -292,12 +319,18 @@ class PokerWindow(QtWidgets.QMainWindow):
         self.pot.setText(f"{table.pot:.2f}" if table and table.pot is not None else "--")
         self.call.setText(f"{table.call:.2f}" if table and table.call is not None else "--")
         self.stack.setText(f"{table.stack:.2f}" if table and table.stack is not None else "--")
-        self.players.setText(str(table.players) if table and table.players is not None else "--")
+        assumed_players = self.player_choice.currentData()
+        if calculated_for != assumed_players:
+            equity = None
+        players = assumed_players if assumed_players is not None else (table.players if table else None)
+        self.players.setText(str(players) if players is not None else "--")
         self.equity.setText(f"{equity:.0%}" if equity is not None else "--")
         if table and table.players is None:
             self.details.setText(
-                "ClubGG recognition is experimental. Verify cards and amounts; "
-                "player count and call amount are not yet supported."
+                "ClubGG recognition is experimental. Verify cards and amounts. "
+                + (f"Equity assumes {assumed_players} players and random opponents."
+                   if assumed_players is not None else
+                   "Choose the player count to estimate equity; call amount is not yet supported.")
             )
         elif table and table.my_turn and table.pot is not None and table.call is not None:
             total = table.pot + table.call

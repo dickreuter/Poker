@@ -23,12 +23,13 @@ class TableNotReady(ValueError):
 @dataclass(frozen=True)
 class TableState:
     hole_cards: tuple[str, ...]
-    board: tuple[str, ...]
+    board: tuple[str, ...] | None
     players: int | None
     pot: float | None
     call: float | None
     stack: float | None
     my_turn: bool | None
+    warnings: tuple[str, ...] = ()
 
 
 def load_profile(table_name="Official GG Poker"):
@@ -170,6 +171,21 @@ class ClubGGReader(GGPokerReader):
             card: (template.astype(np.float32) * 0.4).astype(np.uint8)
             for card, template in self.cards.items()
         }
+        self._match_cache = {}
+
+    def _cached_matches(self, name, area, max_error, include_dimmed=False):
+        cached = self._match_cache.get(name)
+        if cached is not None and np.array_equal(area, cached[0]):
+            if cached[2] is not None:
+                raise TableNotReady(cached[2])
+            return cached[1]
+        try:
+            result = self._matches(area, max_error, include_dimmed)
+        except TableNotReady as exc:
+            self._match_cache[name] = (area.copy(), None, str(exc))
+            raise
+        self._match_cache[name] = (area.copy(), result, None)
+        return result
 
     def _matches(self, area, max_error, include_dimmed=False):
         candidates = []
@@ -197,6 +213,23 @@ class ClubGGReader(GGPokerReader):
                 margin = 0.02 if overlap[0] > 0.12 else 0.008
                 if candidate[0] - overlap[0] < margin:
                     raise TableNotReady("A ClubGG card is unclear")
+        if include_dimmed:
+            ordered = sorted(chosen, key=lambda item: item[1])
+            # ClubGG deals left to right in five fixed slots after normalizing to 832px.
+            slots = [round((item[1] - 26) / 64) for item in ordered]
+            if (slots != list(range(len(slots)))
+                    or any(abs(item[1] - (26 + slot * 64)) > 14
+                           for item, slot in zip(ordered, slots))):
+                raise TableNotReady("A community card could not be recognized")
+            gray = cv2.cvtColor(area, cv2.COLOR_BGR2GRAY)
+            edges = cv2.Canny(gray, 25, 75)
+            contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+            for contour in contours:
+                x, y, width, height = cv2.boundingRect(contour)
+                if 45 <= width <= 80 and 60 <= height <= 110 and cv2.contourArea(contour) > 1800:
+                    if not any(x <= item[1] < x + width and y <= item[2] < y + height
+                               for item in chosen):
+                        raise TableNotReady("A community card could not be recognized")
         return tuple(candidate[4] for candidate in sorted(chosen, key=lambda item: item[1]))
 
     def read(self, screenshot):
@@ -213,14 +246,25 @@ class ClubGGReader(GGPokerReader):
         image = cv2.resize(image, (832, height), interpolation=cv2.INTER_AREA)
         hole_area = image[int(0.66 * height):int(0.91 * height), int(0.36 * 832):int(0.64 * 832)]
         board_area = image[int(0.36 * height):int(0.59 * height), int(0.28 * 832):int(0.72 * 832)]
-        hole = self._matches(hole_area, 0.18)
-        if len(hole) != 2:
-            raise TableNotReady("Waiting for two clear hole cards")
-        board = self._matches(board_area, 0.08, include_dimmed=True)
-        if len(board) not in (0, 3, 4, 5):
-            raise TableNotReady("Community cards are still being dealt or are unclear")
-        if len(set(hole + board)) != len(hole + board):
-            raise TableNotReady("Cards were recognized more than once")
+        warnings = []
+        try:
+            hole = self._cached_matches("hole", hole_area, 0.18)
+            if len(hole) != 2:
+                raise TableNotReady("Waiting for two clear hole cards")
+        except TableNotReady as exc:
+            hole = ()
+            warnings.append(str(exc))
+        try:
+            board = self._cached_matches("board", board_area, 0.08, include_dimmed=True)
+            if len(board) not in (0, 3, 4, 5):
+                raise TableNotReady("Community cards are still being dealt or are unclear")
+        except TableNotReady as exc:
+            board = None
+            warnings.append(str(exc))
+        if board is not None and len(set(hole + board)) != len(hole + board):
+            hole = ()
+            board = None
+            warnings.append("Cards were recognized more than once")
 
         def number(box):
             x1, y1, x2, y2 = box
@@ -239,4 +283,5 @@ class ClubGGReader(GGPokerReader):
             call=None,
             stack=number((0.46, 0.89, 0.54, 0.945)),
             my_turn=None,
+            warnings=tuple(warnings),
         )
