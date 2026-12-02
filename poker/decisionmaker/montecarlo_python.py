@@ -78,8 +78,7 @@ class MonteCarlo:
             card_ranks = (card_ranks[0], card_ranks[1], kicker)
         elif score[0] == 4:  # four of a kind
             score = (4,)
-            sortedCrdRanks = sorted(card_ranks, reverse=True)  # avoid for example 11,8,9
-            card_ranks = (sortedCrdRanks[0], sortedCrdRanks[1])
+            card_ranks = (card_ranks[0], max(card_ranks[1:]))
         elif len(score) >= 5:  # high card, flush, straight and straight flush
             # straight
             if 12 in card_ranks:  # adjust if 5 high straight
@@ -113,6 +112,7 @@ class MonteCarlo:
                 for i in range(len(card_ranks) - 4):
                     straight = card_ranks[i] - card_ranks[i + 4] == 4
                     if straight:
+                        card_ranks = card_ranks[i:i + 5]
                         break
 
             # no pair, straight, flush, or straight flush

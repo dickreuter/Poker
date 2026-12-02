@@ -39,6 +39,38 @@ class TestMonteCarlo(unittest.TestCase):
         self.assertEqual(players, [['AC', 'JH']])
         self.assertEqual(remaining_deck, ['KD', 'QS'])
 
+    def test_four_of_a_kind_compares_only_the_best_kicker(self):
+        simulation = mc.MonteCarlo()
+        board = ['2H', '2D', '2C', '2S', 'AH']
+
+        self.assertEqual(simulation.calc_score(board + ['3H', '4H']),
+                         simulation.calc_score(board + ['KH', 'QH']))
+
+        board[-1] = '3H'
+        self.assertGreater(simulation.calc_score(board + ['AH', 'KH']),
+                           simulation.calc_score(board + ['QH', 'JH']))
+
+    def test_four_of_a_kind_rank_precedes_kicker(self):
+        simulation = mc.MonteCarlo()
+        twos = ['2H', '2D', '2C', '2S', 'AH', 'KH', 'QH']
+        threes = ['3H', '3D', '3C', '3S', 'KH', 'QH', 'JH']
+
+        self.assertGreater(simulation.calc_score(threes), simulation.calc_score(twos))
+
+    def test_board_straight_flush_ignores_extra_flush_cards(self):
+        simulation = mc.MonteCarlo()
+        board = ['9H', '8H', '7H', '6H', '5H']
+
+        self.assertEqual(simulation.calc_score(board + ['AC', '2C']),
+                         simulation.calc_score(board + ['KC', 'KH']))
+
+    def test_six_high_straight_flush_beats_wheel(self):
+        simulation = mc.MonteCarlo()
+        board = ['2H', '3H', '4H', '5H', '2C']
+
+        self.assertGreater(simulation.calc_score(board + ['6H', 'QD']),
+                           simulation.calc_score(board + ['AH', 'KD']))
+
     def test_twopairs1(
             self):
         Simulation = mc.MonteCarlo()
