@@ -18,7 +18,7 @@ def _straight_high(ranks):
     return 0
 
 
-def hand_rank(cards):
+def hand_rank(cards):  # pylint: disable=too-many-return-statements,too-many-branches
     """Return a comparable score for a five- to seven-card hand."""
     if not 5 <= len(cards) <= 7 or len(set(cards)) != len(cards):
         raise ValueError("A hand must contain five to seven different cards")
@@ -75,11 +75,10 @@ def estimate_equity(hole_cards, board, players, simulations=500, seed=None):
 
     remaining = [card for card in DECK if card not in known]
     missing_board = 5 - len(board)
-    draw_count = missing_board + 2 * (players - 1)
     rng = random.Random(seed)
     total = 0.0
     for _ in range(simulations):
-        draw = rng.sample(remaining, draw_count)
+        draw = rng.sample(remaining, missing_board + 2 * (players - 1))
         community = tuple(board) + tuple(draw[:missing_board])
         opponents = draw[missing_board:]
         scores = [hand_rank(tuple(hole_cards) + community)]

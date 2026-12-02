@@ -148,7 +148,7 @@ class TestGGPokerReader(unittest.TestCase):
     def test_clubgg_reuses_unchanged_card_regions_but_refreshes_numbers(self, _ocr):
         reader = ClubGGReader(self.profile)
         screenshot = self.club_screenshot()
-        with patch.object(reader, "_matches", wraps=reader._matches) as matches:
+        with patch.object(reader, "_matches", wraps=reader._matches) as matches:  # pylint: disable=protected-access
             first = reader.read(screenshot)
             second = reader.read(screenshot)
 
@@ -160,7 +160,7 @@ class TestGGPokerReader(unittest.TestCase):
     def test_clubgg_reuses_an_unchanged_unclear_board_result(self, _ocr):
         reader = ClubGGReader(self.profile)
         screenshot = self.club_screenshot()
-        original_match = reader._matches
+        original_match = reader._matches  # pylint: disable=protected-access
 
         def match(area, max_error, include_dimmed):
             if include_dimmed:

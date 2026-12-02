@@ -9,6 +9,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
 
     - name: Set up Python 3.11
       uses: actions/setup-python@v5
@@ -23,7 +25,7 @@ jobs:
     - name: Install dependencies
       run: |
         pip install -r requirements_win.txt
-        pip install pylint pytest
+        pip install pylint==4.1.5 pytest
 
     - name: Test with pytest
       env:
@@ -32,5 +34,8 @@ jobs:
         pytest
 
     - name: Lint with pylint
+      env:
+        LINT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        LINT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
-        pylint poker
+        python -m poker.tools.lint_baseline

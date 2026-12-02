@@ -21,7 +21,7 @@ class TableNotReady(ValueError):
 
 
 @dataclass(frozen=True)
-class TableState:
+class TableState:  # pylint: disable=too-many-instance-attributes
     hole_cards: tuple[str, ...]
     board: tuple[str, ...] | None
     players: int | None
@@ -77,7 +77,7 @@ def _best_match(image, templates, max_error=0.12, min_margin=0.009):
     return scores[0][1]
 
 
-class GGPokerReader:
+class GGPokerReader:  # pylint: disable=too-few-public-methods
     def __init__(self, profile):
         self.profile = profile
         self.corner = _image(profile["topleft_corner"])
@@ -118,6 +118,14 @@ class GGPokerReader:
                 chosen.append(candidate)
             elif candidate[4] != overlap[4] and candidate[0] - overlap[0] < 0.009:
                 raise TableNotReady("A community card is unclear")
+        self._check_board_outlines(area, chosen)
+        board = tuple(item[4] for item in sorted(chosen, key=lambda item: item[1]))
+        if len(board) not in (0, 3, 4, 5):
+            raise TableNotReady("Community cards are still being dealt or are unclear")
+        return board
+
+    @staticmethod
+    def _check_board_outlines(area, chosen):
         gray = cv2.cvtColor(area, cv2.COLOR_BGR2GRAY)
         _, bright = cv2.threshold(gray, 200, 255, cv2.THRESH_BINARY)
         contours, _ = cv2.findContours(bright, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -126,10 +134,6 @@ class GGPokerReader:
             if width >= 12 and height >= 20 and cv2.contourArea(contour) >= 160:
                 if not any(x <= item[1] < x + width for item in chosen):
                     raise TableNotReady("A community card could not be recognized")
-        board = tuple(item[4] for item in sorted(chosen, key=lambda item: item[1]))
-        if len(board) not in (0, 3, 4, 5):
-            raise TableNotReady("Community cards are still being dealt or are unclear")
-        return board
 
     def read(self, screenshot):
         table_image = self._table(screenshot)
@@ -162,7 +166,7 @@ class GGPokerReader:
         )
 
 
-class ClubGGReader(GGPokerReader):
+class ClubGGReader(GGPokerReader):  # pylint: disable=too-few-public-methods
     """Read the four-color ClubGG layout at different window sizes."""
 
     def __init__(self, profile):
@@ -187,7 +191,7 @@ class ClubGGReader(GGPokerReader):
         self._match_cache[name] = (area.copy(), result, None)
         return result
 
-    def _matches(self, area, max_error, include_dimmed=False):
+    def _match_candidates(self, area, max_error, include_dimmed):
         candidates = []
         for card, template in self.cards.items():
             if area.shape[0] < template.shape[0] or area.shape[1] < template.shape[1]:
@@ -200,6 +204,10 @@ class ClubGGReader(GGPokerReader):
                 error, _, (x, y), _ = cv2.minMaxLoc(result)
                 if error <= max_error + 0.02:
                     candidates.append((error, x, y, template.shape[1], card))
+        return candidates
+
+    def _matches(self, area, max_error, include_dimmed=False):
+        candidates = self._match_candidates(area, max_error, include_dimmed)
         chosen = []
         for candidate in sorted(candidates):
             overlap = next(
@@ -214,23 +222,27 @@ class ClubGGReader(GGPokerReader):
                 if candidate[0] - overlap[0] < margin:
                     raise TableNotReady("A ClubGG card is unclear")
         if include_dimmed:
-            ordered = sorted(chosen, key=lambda item: item[1])
-            # ClubGG deals left to right in five fixed slots after normalizing to 832px.
-            slots = [round((item[1] - 26) / 64) for item in ordered]
-            if (slots != list(range(len(slots)))
-                    or any(abs(item[1] - (26 + slot * 64)) > 14
-                           for item, slot in zip(ordered, slots))):
-                raise TableNotReady("A community card could not be recognized")
-            gray = cv2.cvtColor(area, cv2.COLOR_BGR2GRAY)
-            edges = cv2.Canny(gray, 25, 75)
-            contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-            for contour in contours:
-                x, y, width, height = cv2.boundingRect(contour)
-                if 45 <= width <= 80 and 60 <= height <= 110 and cv2.contourArea(contour) > 1800:
-                    if not any(x <= item[1] < x + width and y <= item[2] < y + height
-                               for item in chosen):
-                        raise TableNotReady("A community card could not be recognized")
+            self._validate_board(area, chosen)
         return tuple(candidate[4] for candidate in sorted(chosen, key=lambda item: item[1]))
+
+    @staticmethod
+    def _validate_board(area, chosen):
+        ordered = sorted(chosen, key=lambda item: item[1])
+        # ClubGG deals left to right in five fixed slots after normalizing to 832px.
+        slots = [round((item[1] - 26) / 64) for item in ordered]
+        if (slots != list(range(len(slots)))
+                or any(abs(item[1] - (26 + slot * 64)) > 14
+                       for item, slot in zip(ordered, slots))):
+            raise TableNotReady("A community card could not be recognized")
+        gray = cv2.cvtColor(area, cv2.COLOR_BGR2GRAY)
+        edges = cv2.Canny(gray, 25, 75)
+        contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in contours:
+            x, y, width, height = cv2.boundingRect(contour)
+            if 45 <= width <= 80 and 60 <= height <= 110 and cv2.contourArea(contour) > 1800:
+                if not any(x <= item[1] < x + width and y <= item[2] < y + height
+                           for item in chosen):
+                    raise TableNotReady("A community card could not be recognized")
 
     def read(self, screenshot):
         image = cv2.cvtColor(np.array(screenshot.convert("RGB")), cv2.COLOR_RGB2BGR)

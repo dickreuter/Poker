@@ -168,17 +168,12 @@ class MonteCarlo:
                                     opponent_allowed_cards, passes):
 
         # remove table cards from deck
-        CardsOnTable = []
         for known_table_card in known_table_cards:
-            CardsOnTable.append(
-                deck.pop(deck.index(known_table_card)))  # remove cards that are on the table from the deck
+            deck.remove(known_table_card)
 
         all_players = []
-        knownPlayers = 0  # for potential collusion if more than one bot is running on the same table
 
         for player_cards in player_card_list:
-            known_player = []
-
             if type(player_cards) == set:
                 while True:
                     passes += 1
@@ -193,9 +188,7 @@ class MonteCarlo:
                 player_cards.append(deck[random_card1])
                 player_cards.append(deck[random_card2])
 
-            known_player.append(player_cards[0])
-            known_player.append(player_cards[1])
-            all_players.append(known_player)
+            all_players.append([player_cards[0], player_cards[1]])
 
             try:
                 deck.pop(deck.index(player_cards[0]))
@@ -206,10 +199,7 @@ class MonteCarlo:
             except:
                 pass
 
-            knownPlayers += 1  # my own cards are known
-
-        for _ in range(player_amount - knownPlayers):
-            random_player = []
+        for _ in range(player_amount - len(player_card_list)):
             while True:
                 passes += 1
                 random_card1 = np.random.randint(0, len(deck))
@@ -221,11 +211,9 @@ class MonteCarlo:
                     if crd1 in opponent_allowed_cards or crd2 in opponent_allowed_cards:
                         break
 
-            random_player.extend((deck[random_card1], deck[random_card2]))
-            for index in sorted((random_card1, random_card2), reverse=True):
-                deck.pop(index)
-
-            all_players.append(random_player)
+            all_players.append([deck[random_card1], deck[random_card2]])
+            del deck[max(random_card1, random_card2)]
+            del deck[min(random_card1, random_card2)]
 
         return all_players, deck, passes
 

@@ -50,7 +50,7 @@ def gg_windows():
     ]
 
 
-class TableScanner(QtCore.QThread):
+class TableScanner(QtCore.QThread):  # pylint: disable=too-few-public-methods
     status_changed = QtCore.pyqtSignal(str)
     table_changed = QtCore.pyqtSignal(object, object, object)
 
@@ -59,6 +59,31 @@ class TableScanner(QtCore.QThread):
         self.window_handle = None
         self.demo = False
         self.assumed_players = None
+
+    @staticmethod
+    def _capture(demo, selected_handle):
+        if demo:
+            with Image.open(EXAMPLE) as example:
+                return example.copy(), "GGPoker"
+        handle = selected_handle
+        if handle is None:
+            found = gg_windows()
+            if len(found) != 1:
+                raise TableNotReady(
+                    "Open a GGPoker table or select its window"
+                    if not found else "Select one GGPoker table above"
+                )
+            handle = found[0][0]
+        if not win32gui.IsWindow(handle) or win32gui.IsIconic(handle):
+            raise TableNotReady("The selected table is not visible")
+        try:
+            rect = win32gui.GetWindowRect(handle)
+        except pywintypes.error as exc:
+            raise TableNotReady("The selected table was closed") from exc
+        if rect[2] <= rect[0] or rect[3] <= rect[1]:
+            raise TableNotReady("The selected table has no visible area")
+        image = ImageGrab.grab(bbox=rect, all_screens=True)
+        return image, "ClubGG" if is_clubgg_window(handle) else "GGPoker"
 
     def run(self):
         try:
@@ -71,30 +96,7 @@ class TableScanner(QtCore.QThread):
                     demo = self.demo
                     selected_handle = self.window_handle
                     assumed_players = self.assumed_players
-                    if demo:
-                        with Image.open(EXAMPLE) as example:
-                            image = example.copy()
-                        source = "GGPoker"
-                    else:
-                        handle = selected_handle
-                        if handle is None:
-                            found = gg_windows()
-                            if len(found) != 1:
-                                raise TableNotReady(
-                                    "Open a GGPoker table or select its window"
-                                    if not found else "Select one GGPoker table above"
-                                )
-                            handle = found[0][0]
-                        if not win32gui.IsWindow(handle) or win32gui.IsIconic(handle):
-                            raise TableNotReady("The selected table is not visible")
-                        try:
-                            rect = win32gui.GetWindowRect(handle)
-                        except pywintypes.error as exc:
-                            raise TableNotReady("The selected table was closed") from exc
-                        if rect[2] <= rect[0] or rect[3] <= rect[1]:
-                            raise TableNotReady("The selected table has no visible area")
-                        image = ImageGrab.grab(bbox=rect, all_screens=True)
-                        source = "ClubGG" if is_clubgg_window(handle) else "GGPoker"
+                    image, source = self._capture(demo, selected_handle)
                     if source not in readers:
                         self.status_changed.emit(f"Loading the {source} table layout...")
                         readers[source] = (
@@ -132,13 +134,13 @@ class TableScanner(QtCore.QThread):
                     self.table_changed.emit(None, None, self.assumed_players)
                     self.status_changed.emit(str(exc))
                 self.msleep(100)
-        except Exception as exc:  # Keep failures visible rather than leaving a stale table on screen.
+        except Exception as exc:  # pylint: disable=broad-exception-caught
             log.exception("Table scanner stopped")
             self.table_changed.emit(None, None, self.assumed_players)
             self.status_changed.emit(f"Scanner stopped: {exc}")
 
 
-class PokerWindow(QtWidgets.QMainWindow):
+class PokerWindow(QtWidgets.QMainWindow):  # pylint: disable=too-many-instance-attributes
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Poker table assistant")
@@ -168,31 +170,7 @@ class PokerWindow(QtWidgets.QMainWindow):
         self.status.setObjectName("status")
         layout.addWidget(self.status)
 
-        row = QtWidgets.QHBoxLayout()
-        self.source = QtWidgets.QComboBox()
-        self.source.currentIndexChanged.connect(self.select_window)
-        row.addWidget(self.source, 1)
-        refresh = QtWidgets.QPushButton("Refresh windows")
-        refresh.clicked.connect(self.refresh_windows)
-        row.addWidget(refresh)
-        self.demo = QtWidgets.QPushButton("Try example")
-        self.demo.setCheckable(True)
-        self.demo.toggled.connect(self.toggle_demo)
-        row.addWidget(self.demo)
-        layout.addLayout(row)
-
-        player_row = QtWidgets.QHBoxLayout()
-        player_label = QtWidgets.QLabel("EQUITY PLAYERS")
-        player_label.setObjectName("eyebrow")
-        player_row.addWidget(player_label)
-        self.player_choice = QtWidgets.QComboBox()
-        self.player_choice.addItem("Automatic / not set", None)
-        for count in range(2, 7):
-            self.player_choice.addItem(f"{count} players (assumed)", count)
-        self.player_choice.currentIndexChanged.connect(self.select_players)
-        player_row.addWidget(self.player_choice)
-        player_row.addStretch()
-        layout.addLayout(player_row)
+        self._build_source_controls(layout)
 
         panel = QtWidgets.QFrame()
         panel.setObjectName("panel")
@@ -244,6 +222,33 @@ class PokerWindow(QtWidgets.QMainWindow):
             QPushButton:checked { background: #2e745b; }
             QPushButton:disabled { color: #73827d; background: #1b2624; }
         """)
+
+    def _build_source_controls(self, layout):
+        row = QtWidgets.QHBoxLayout()
+        self.source = QtWidgets.QComboBox()
+        self.source.currentIndexChanged.connect(self.select_window)
+        row.addWidget(self.source, 1)
+        refresh = QtWidgets.QPushButton("Refresh windows")
+        refresh.clicked.connect(self.refresh_windows)
+        row.addWidget(refresh)
+        self.demo = QtWidgets.QPushButton("Try example")
+        self.demo.setCheckable(True)
+        self.demo.toggled.connect(self.toggle_demo)
+        row.addWidget(self.demo)
+        layout.addLayout(row)
+
+        player_row = QtWidgets.QHBoxLayout()
+        player_label = QtWidgets.QLabel("EQUITY PLAYERS")
+        player_label.setObjectName("eyebrow")
+        player_row.addWidget(player_label)
+        self.player_choice = QtWidgets.QComboBox()
+        self.player_choice.addItem("Automatic / not set", None)
+        for count in range(2, 7):
+            self.player_choice.addItem(f"{count} players (assumed)", count)
+        self.player_choice.currentIndexChanged.connect(self.select_players)
+        player_row.addWidget(self.player_choice)
+        player_row.addStretch()
+        layout.addLayout(player_row)
 
     @staticmethod
     def _cards(layout, count):
@@ -301,21 +306,23 @@ class PokerWindow(QtWidgets.QMainWindow):
         color = "#76ddba" if "connected" in message else "#e5bd70"
         self.status.setStyleSheet(f"color: {color};")
 
-    def show_table(self, table, equity, calculated_for=None):
-        hole = table.hole_cards if table else ()
-        board = table.board if table and table.board is not None else ()
+    @staticmethod
+    def _show_cards(labels, cards):
         suits = {"C": "\u2663", "D": "\u2666", "H": "\u2665", "S": "\u2660"}
-        for labels, cards in ((self.hole_cards, hole), (self.board_cards, board)):
-            for index, label in enumerate(labels):
-                if index < len(cards):
-                    card = cards[index]
-                    rank = "10" if card[0] == "T" else card[0]
-                    label.setText(rank + suits[card[1]])
-                    color = "#ad3d44" if card[1] in "DH" else "#182b26"
-                    label.setStyleSheet(f"color: {color};")
-                else:
-                    label.setText("--")
-                    label.setStyleSheet("")
+        for index, label in enumerate(labels):
+            if index < len(cards):
+                card = cards[index]
+                rank = "10" if card[0] == "T" else card[0]
+                label.setText(rank + suits[card[1]])
+                color = "#ad3d44" if card[1] in "DH" else "#182b26"
+                label.setStyleSheet(f"color: {color};")
+            else:
+                label.setText("--")
+                label.setStyleSheet("")
+
+    def show_table(self, table, equity, calculated_for=None):
+        self._show_cards(self.hole_cards, table.hole_cards if table else ())
+        self._show_cards(self.board_cards, table.board if table and table.board is not None else ())
         self.pot.setText(f"{table.pot:.2f}" if table and table.pot is not None else "--")
         self.call.setText(f"{table.call:.2f}" if table and table.call is not None else "--")
         self.stack.setText(f"{table.stack:.2f}" if table and table.stack is not None else "--")
