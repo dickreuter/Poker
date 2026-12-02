@@ -183,7 +183,7 @@ class MonteCarlo:
                 while True:
                     passes += 1
                     random_card1 = np.random.randint(0, len(deck))
-                    random_card2 = np.random.randint(0, len(deck) - 1)
+                    random_card2 = np.random.randint(0, len(deck))
                     if random_card1 != random_card2:
                         crd1, crd2 = self.get_two_short_notation([deck[random_card1], deck[random_card2]],
                                                                  add_O_to_pairs=False)
@@ -213,7 +213,7 @@ class MonteCarlo:
             while True:
                 passes += 1
                 random_card1 = np.random.randint(0, len(deck))
-                random_card2 = np.random.randint(0, len(deck) - 1)
+                random_card2 = np.random.randint(0, len(deck))
 
                 if random_card1 != random_card2:
                     crd1, crd2 = self.get_two_short_notation([deck[random_card1], deck[random_card2]],
@@ -221,8 +221,9 @@ class MonteCarlo:
                     if crd1 in opponent_allowed_cards or crd2 in opponent_allowed_cards:
                         break
 
-            random_player.append(deck.pop(random_card1))
-            random_player.append(deck.pop(random_card2))
+            random_player.extend((deck[random_card1], deck[random_card2]))
+            for index in sorted((random_card1, random_card2), reverse=True):
+                deck.pop(index)
 
             all_players.append(random_player)
 
@@ -231,7 +232,7 @@ class MonteCarlo:
     def distribute_cards_to_table(self, Deck, table_card_list):
         remaningRandoms = 5 - len(table_card_list)
         for n in range(0, remaningRandoms):
-            table_card_list.append(Deck.pop(np.random.random_integers(0, len(Deck) - 1)))
+            table_card_list.append(Deck.pop(np.random.randint(0, len(Deck))))
         return table_card_list
 
     # pylint: disable=too-many-arguments

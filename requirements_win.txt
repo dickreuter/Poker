@@ -10,6 +10,7 @@ pillow
 pyinstaller==5.13.0
 pymongo==4.3.3
 pyqt6
+pywin32
 virtualbox
 pyyaml
 requests
@@ -25,6 +26,5 @@ tqdm
 seaborn
 PyJWT==1.7.0
 flask_jwt_extended
-fastapi_auth
 uvicorn==0.23.2
 tesserocr
