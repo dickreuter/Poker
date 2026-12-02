@@ -11,6 +11,7 @@ pyinstaller==5.13.0
 pymongo==4.3.3
 pyqt6
 pywin32
+psutil
 virtualbox
 pyyaml
 requests

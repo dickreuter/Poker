@@ -190,6 +190,26 @@ Running via python source code
 - Install virtualbox from https://www.virtualbox.org/wiki/Downloads and put the poker client into the virtual box. That way it can be controlled without having to use the mouse in your main window.
 - Run ``main.py`` from pycharm after setting up the above created virtual environment as interpreter (check youtube)
 
+Windows table assistant
+~~~~~~~~~~~~~~~~~~~~~~
+
+The new read-only assistant runs with ``python -m poker.app`` from the repository root.
+On Windows, install Python 3.11, create a ``.venv`` virtual environment, install the
+Tesseract wheel described above and ``requirements_win.txt`` into it, then double-click
+``start-poker-assistant.cmd``.
+It detects a visible GGPoker or ClubGG table, or you can select the window manually.
+Keep the table unobstructed; use "Try example" to explore the interface without a game.
+The assistant downloads table templates from the configured service, but never sends
+screenshots to it. Recognition depends on the table layout and may fail when cards
+are obscured, animated, or use a different theme.
+
+ClubGG support currently reads hole cards, community cards, pot, and stack where
+recognition succeeds. Player count, call amount, and equity remain unavailable for
+ClubGG. For supported GGPoker layouts, equity is an estimate against random opponents,
+not a guaranteed outcome. Automatic actions are not implemented in the new assistant;
+it never clicks or places bets. The existing bot remains available separately.
+Check your poker site's rules before using any third-party tool.
+
 
 Packages and modules:
 ~~~~~~~~~~~~~~~~~~~~~
