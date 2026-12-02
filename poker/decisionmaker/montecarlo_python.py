@@ -78,8 +78,7 @@ class MonteCarlo:
             card_ranks = (card_ranks[0], card_ranks[1], kicker)
         elif score[0] == 4:  # four of a kind
             score = (4,)
-            sortedCrdRanks = sorted(card_ranks, reverse=True)  # avoid for example 11,8,9
-            card_ranks = (sortedCrdRanks[0], sortedCrdRanks[1])
+            card_ranks = (card_ranks[0], max(card_ranks[1:]))
         elif len(score) >= 5:  # high card, flush, straight and straight flush
             # straight
             if 12 in card_ranks:  # adjust if 5 high straight
@@ -113,6 +112,7 @@ class MonteCarlo:
                 for i in range(len(card_ranks) - 4):
                     straight = card_ranks[i] - card_ranks[i + 4] == 4
                     if straight:
+                        card_ranks = card_ranks[i:i + 5]
                         break
 
             # no pair, straight, flush, or straight flush
@@ -168,22 +168,17 @@ class MonteCarlo:
                                     opponent_allowed_cards, passes):
 
         # remove table cards from deck
-        CardsOnTable = []
         for known_table_card in known_table_cards:
-            CardsOnTable.append(
-                deck.pop(deck.index(known_table_card)))  # remove cards that are on the table from the deck
+            deck.remove(known_table_card)
 
         all_players = []
-        knownPlayers = 0  # for potential collusion if more than one bot is running on the same table
 
         for player_cards in player_card_list:
-            known_player = []
-
             if type(player_cards) == set:
                 while True:
                     passes += 1
                     random_card1 = np.random.randint(0, len(deck))
-                    random_card2 = np.random.randint(0, len(deck) - 1)
+                    random_card2 = np.random.randint(0, len(deck))
                     if random_card1 != random_card2:
                         crd1, crd2 = self.get_two_short_notation([deck[random_card1], deck[random_card2]],
                                                                  add_O_to_pairs=False)
@@ -193,9 +188,7 @@ class MonteCarlo:
                 player_cards.append(deck[random_card1])
                 player_cards.append(deck[random_card2])
 
-            known_player.append(player_cards[0])
-            known_player.append(player_cards[1])
-            all_players.append(known_player)
+            all_players.append([player_cards[0], player_cards[1]])
 
             try:
                 deck.pop(deck.index(player_cards[0]))
@@ -206,14 +199,11 @@ class MonteCarlo:
             except:
                 pass
 
-            knownPlayers += 1  # my own cards are known
-
-        for _ in range(player_amount - knownPlayers):
-            random_player = []
+        for _ in range(player_amount - len(player_card_list)):
             while True:
                 passes += 1
                 random_card1 = np.random.randint(0, len(deck))
-                random_card2 = np.random.randint(0, len(deck) - 1)
+                random_card2 = np.random.randint(0, len(deck))
 
                 if random_card1 != random_card2:
                     crd1, crd2 = self.get_two_short_notation([deck[random_card1], deck[random_card2]],
@@ -221,17 +211,16 @@ class MonteCarlo:
                     if crd1 in opponent_allowed_cards or crd2 in opponent_allowed_cards:
                         break
 
-            random_player.append(deck.pop(random_card1))
-            random_player.append(deck.pop(random_card2))
-
-            all_players.append(random_player)
+            all_players.append([deck[random_card1], deck[random_card2]])
+            del deck[max(random_card1, random_card2)]
+            del deck[min(random_card1, random_card2)]
 
         return all_players, deck, passes
 
     def distribute_cards_to_table(self, Deck, table_card_list):
         remaningRandoms = 5 - len(table_card_list)
         for n in range(0, remaningRandoms):
-            table_card_list.append(Deck.pop(np.random.random_integers(0, len(Deck) - 1)))
+            table_card_list.append(Deck.pop(np.random.randint(0, len(Deck))))
         return table_card_list
 
     # pylint: disable=too-many-arguments

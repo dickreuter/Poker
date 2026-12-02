@@ -9,26 +9,33 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
 
     - name: Set up Python 3.11
       uses: actions/setup-python@v5
       with:
         python-version: 3.11
 
-    - name: Install dependencies
-      run: |
-        pip install -r requirements_win.txt
-        pip install pylint pytest
-
     - name: Install Tesseract
       run: |
         curl -L -o tesserocr-2.6.0-cp311-cp311-win_amd64.whl https://github.com/simonflueckiger/tesserocr-windows_build/releases/download/tesserocr-v2.6.0-tesseract-5.3.1/tesserocr-2.6.0-cp311-cp311-win_amd64.whl
         pip install tesserocr-2.6.0-cp311-cp311-win_amd64.whl
 
+    - name: Install dependencies
+      run: |
+        pip install -r requirements_win.txt
+        pip install pylint==4.1.5 pytest
+
     - name: Test with pytest
+      env:
+        ENV: CI
       run: |
         pytest
 
     - name: Lint with pylint
+      env:
+        LINT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        LINT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
-        pylint poker
+        python -m poker.tools.lint_baseline

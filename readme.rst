@@ -190,6 +190,27 @@ Running via python source code
 - Install virtualbox from https://www.virtualbox.org/wiki/Downloads and put the poker client into the virtual box. That way it can be controlled without having to use the mouse in your main window.
 - Run ``main.py`` from pycharm after setting up the above created virtual environment as interpreter (check youtube)
 
+Windows table assistant
+~~~~~~~~~~~~~~~~~~~~~~
+
+The new read-only assistant runs with ``python -m poker.app`` from the repository root.
+On Windows, install Python 3.11, create a ``.venv`` virtual environment, install the
+Tesseract wheel described above and ``requirements_win.txt`` into it, then double-click
+``start-poker-assistant.cmd``.
+It detects a visible GGPoker or ClubGG table, or you can select the window manually.
+Keep the table unobstructed; use "Try example" to explore the interface without a game.
+The assistant downloads table templates from the configured service, but never sends
+screenshots to it. Recognition depends on the table layout and may fail when cards
+are obscured, animated, or use a different theme.
+
+ClubGG support currently reads hole cards, community cards, pot, and stack where
+recognition succeeds. It can show the board even when hole cards are hidden or unclear.
+ClubGG player count and call amount are not detected; choose an assumed player count
+to calculate equity. Equity is an estimate against random opponents, not a guaranteed
+outcome. Automatic actions are not implemented in the new assistant; it never clicks
+or places bets. The existing bot remains available separately. Check your poker site's
+rules before using any third-party tool.
+
 
 Packages and modules:
 ~~~~~~~~~~~~~~~~~~~~~
@@ -258,6 +279,9 @@ To contribute do the following:
 - Make your edits.
 - Ensure all tests pass. Under file --> settings --> python integrated tools switch to pytest. You can then just right click on the tests folder and run all tests. All tests need to pass. Make sure to add your own tests by simply naming the funtion test\_... \
 - Make sure all the tests are passing. Best run pytest as described above (in pycharm just right click on the tests folder and run it). If a test fails, you can debug the test, by right clicking on it and put breakpoints, or even open a console at the breakpoint: https://stackoverflow.com/questions/19329601/interactive-shell-debugging-with-pycharm
+- CI reports all Pylint findings and fails on findings introduced since the base revision.
+  Run ``python -m poker.tools.lint_baseline`` locally to compare against ``origin/master``,
+  or set ``LINT_BASE_REF`` to another Git revision. Existing lint debt remains visible.
 - Commit your changes (CTRL+K}
 - Push your changes to your origin (your fork) (CTRL+SHIFT+K)
 - To bring your branch up to date with upstream master, if it has moved on: rebase onto upstream master: click on your branch name at the bottom right of pycharm, then click on upstream/master, then rebase onto. You may need to resolve soe conflicts. Once this is done, make sure to always force-push (ctrl+shift+k), (not just push). This can be done by selecting the dropdown next to push and choose force-push (important: don't push and merge a rebased branch with your remote)

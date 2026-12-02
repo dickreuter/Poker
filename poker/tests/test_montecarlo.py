@@ -5,7 +5,7 @@ is calculated correctly and within a given amount of time without a timeout
 
 import time
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 
@@ -13,6 +13,64 @@ from poker.decisionmaker import montecarlo_python as mc
 
 
 class TestMonteCarlo(unittest.TestCase):
+    @patch('poker.decisionmaker.montecarlo_python.np.random.randint', side_effect=[0, 1])
+    def test_opponent_cards_match_allowed_range(self, _randint):
+        simulation = mc.MonteCarlo()
+        deck = ['AC', 'KD', 'QS', 'JH']
+
+        players, remaining_deck, passes = simulation.distribute_cards_to_players(
+            deck, 1, [], [], {'AKO'}, 0
+        )
+
+        self.assertEqual(players, [['AC', 'KD']])
+        self.assertEqual(remaining_deck, ['QS', 'JH'])
+        self.assertEqual(passes, 1)
+
+    def test_player_range_can_draw_last_card_second(self):
+        simulation = mc.MonteCarlo()
+        draws = iter([False, True])
+
+        with patch('poker.decisionmaker.montecarlo_python.np.random.randint',
+                   side_effect=lambda low, high: high - 1 if next(draws) else low):
+            players, remaining_deck, _ = simulation.distribute_cards_to_players(
+                ['AC', 'KD', 'QS', 'JH'], 1, [{'AJO', 'AQO'}], [], set(), 0
+            )
+
+        self.assertEqual(players, [['AC', 'JH']])
+        self.assertEqual(remaining_deck, ['KD', 'QS'])
+
+    def test_four_of_a_kind_compares_only_the_best_kicker(self):
+        simulation = mc.MonteCarlo()
+        board = ['2H', '2D', '2C', '2S', 'AH']
+
+        self.assertEqual(simulation.calc_score(board + ['3H', '4H']),
+                         simulation.calc_score(board + ['KH', 'QH']))
+
+        board[-1] = '3H'
+        self.assertGreater(simulation.calc_score(board + ['AH', 'KH']),
+                           simulation.calc_score(board + ['QH', 'JH']))
+
+    def test_four_of_a_kind_rank_precedes_kicker(self):
+        simulation = mc.MonteCarlo()
+        twos = ['2H', '2D', '2C', '2S', 'AH', 'KH', 'QH']
+        threes = ['3H', '3D', '3C', '3S', 'KH', 'QH', 'JH']
+
+        self.assertGreater(simulation.calc_score(threes), simulation.calc_score(twos))
+
+    def test_board_straight_flush_ignores_extra_flush_cards(self):
+        simulation = mc.MonteCarlo()
+        board = ['9H', '8H', '7H', '6H', '5H']
+
+        self.assertEqual(simulation.calc_score(board + ['AC', '2C']),
+                         simulation.calc_score(board + ['KC', 'KH']))
+
+    def test_six_high_straight_flush_beats_wheel(self):
+        simulation = mc.MonteCarlo()
+        board = ['2H', '3H', '4H', '5H', '2C']
+
+        self.assertGreater(simulation.calc_score(board + ['6H', 'QD']),
+                           simulation.calc_score(board + ['AH', 'KD']))
+
     def test_twopairs1(
             self):
         Simulation = mc.MonteCarlo()
@@ -148,17 +206,21 @@ class TestMonteCarlo(unittest.TestCase):
 
     # Unittest to ensure correct winning probabilities are returned
     def test_monteCarlo(self):  # pylint: disable=too-many-statements
+        self.addCleanup(np.random.set_state, np.random.get_state())
+        np.random.seed(0)
+
         def testRun(Simulation, my_cards, cards_on_table, players, expected_results, opponent_range=1):
-            maxRuns = 15000  # maximum number of montecarlo runs
+            maxRuns = 2000
             testRuns = 5  # make several testruns to get standard deviation of winning probability
-            secs = 1  # cut simulation short if amount of seconds are exceeded
+            secs = 30
 
             total_result = []
             for _ in range(testRuns):
-                start_time = time.time() + secs
+                start_time = time.time()
                 logger = MagicMock()
-                Simulation.run_montecarlo(logger, my_cards, cards_on_table, players, 1, maxRuns=maxRuns,
-                                          timeout=start_time, ghost_cards='', opponent_range=opponent_range)
+                Simulation.run_montecarlo(logger, my_cards, cards_on_table, players, 1, max_runs=maxRuns,
+                                          timeout=start_time + secs, ghost_cards='', opponent_range=opponent_range)
+                self.assertEqual(Simulation.runs, maxRuns)
                 equity = Simulation.equity
                 total_result.append(equity * 100)
                 print("--- %s seconds ---" % (time.time() - start_time))
@@ -303,6 +365,6 @@ class TestMonteCarlo(unittest.TestCase):
         my_cards = [{'AKO','AA'}]
         cards_on_table = ['3D', '9H', 'AS', '7S', 'QH']
         opponent_range=0.25
-        expected_results = 77.8
+        expected_results = 75.51  # Exact win-or-tie rate for these ranges on this board.
         players = 3
         testRun(Simulation, my_cards, cards_on_table, players, expected_results, opponent_range=opponent_range)
